@@ -1,0 +1,9 @@
+ghc:
+  repo: ghc/ghc
+  ref: wip/supersven/use-riscv-ci-runner
+
+bindist:
+  url: https://gitlab.haskell.org/ghc/ghc/-/jobs/2733247/artifacts/raw/ghc-riscv64-linux-deb13-validate.tar.xz
+
+testsuite:
+  timeout: 1200

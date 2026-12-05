@@ -1,0 +1,7 @@
+/ghc/
+/.riscv-testsuite/
+/junit.xml
+/testsuite.log
+/testsuite_summary.txt
+/unexpected-test-output/
+/unexpected-test-output.tar.gz

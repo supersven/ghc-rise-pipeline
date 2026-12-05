@@ -1,0 +1,62 @@
+name: RISC-V GHC bindist testsuite
+
+on:
+  push:
+    paths:
+      - riscv-test.yml
+      - .github/workflows/riscv-testsuite.yml
+      - scripts/**
+  workflow_dispatch:
+
+concurrency:
+  group: riscv-testsuite-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  LANG: C.UTF-8
+  LC_ALL: C.UTF-8
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  testsuite:
+    runs-on: ubuntu-24.04-riscv
+    timeout-minutes: 480
+    steps:
+      - name: Checkout test configuration
+        uses: actions/checkout@v6
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            ca-certificates \
+            curl \
+            git \
+            lld \
+            python3 \
+            python3-yaml \
+            xz-utils \
+            libffi8 \
+            libgmp10 \
+            libncurses6 \
+            libtinfo6
+
+      - name: Run testsuite
+        id: tests
+        run: ./scripts/run-bindist-testsuite.sh riscv-test.yml
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: riscv-testsuite-${{ github.run_id }}
+          if-no-files-found: warn
+          path: |
+            junit.xml
+            testsuite.log
+            testsuite_summary.txt
+            unexpected-test-output.tar.gz
