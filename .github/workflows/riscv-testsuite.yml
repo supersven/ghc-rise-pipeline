@@ -22,7 +22,8 @@ env:
 
 jobs:
   testsuite:
-    runs-on: ubuntu-24.04-riscv
+    name: testsuite (milkv-jupiter2)
+    runs-on: [self-hosted, milkv-jupiter2]
     timeout-minutes: 480
     steps:
       - name: Checkout test configuration
