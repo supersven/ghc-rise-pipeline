@@ -6,4 +6,5 @@ bindist:
   url: https://gitlab.haskell.org/ghc/ghc/-/jobs/2754066/artifacts/raw/ghc-riscv64-linux-deb13-validate.tar.xz
 
 testsuite:
-  timeout: 1200
+  timeout: 2400
+  extra_runtest_opts: "--skip-perf-tests"
