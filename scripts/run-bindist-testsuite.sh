@@ -138,6 +138,7 @@ git init -q "$GHC_DIR"
 git -C "$GHC_DIR" remote add origin "https://github.com/${GHC_REPO}.git"
 git -C "$GHC_DIR" fetch --depth 1 --no-tags origin "$GHC_REF"
 git -C "$GHC_DIR" checkout --detach -q FETCH_HEAD
+git -C "$GHC_DIR" submodule update --init --depth 1 --jobs "$(nproc)"
 
 git -C "$GHC_DIR" config user.email "ghc-riscv-ci@users.noreply.github.com"
 git -C "$GHC_DIR" config user.name "GHC RISC-V CI"
@@ -187,18 +188,14 @@ case "$TARGET_PLATFORM" in
     ;;
 esac
 
-BROKEN_ARGS=()
-for test in ${BROKEN_TESTS:-}; do
-  BROKEN_ARGS+=("--broken-test=$test")
-done
+echo "Configuring GHC..."
+(
+  cd "$GHC_DIR"
+  "$PYTHON" boot
+  GHC="$GHC_BIN" ./configure --disable-numa --enable-bootstrap-with-devel-snapshot
+)
 
-RUNTEST_OPTS="--unexpected-output-dir=$ROOT/unexpected-test-output"
-if [ ${#BROKEN_ARGS[@]} -gt 0 ]; then
-  RUNTEST_OPTS="$RUNTEST_OPTS ${BROKEN_ARGS[*]}"
-fi
-if [ -n "${EXTRA_RUNTEST_OPTS:-}" ]; then
-  RUNTEST_OPTS="$RUNTEST_OPTS ${EXTRA_RUNTEST_OPTS}"
-fi
+cabal update
 
 if [ -n "${TEST_THREADS:-}" ]; then
   THREADS=$TEST_THREADS
@@ -209,18 +206,33 @@ else
   fi
 fi
 
+HADRIAN_ARGS=(
+  -j"$THREADS"
+  test
+  --test-compiler="$GHC_BIN"
+  --config="config.timeout=$TEST_TIMEOUT"
+  --summary-junit="$ROOT/junit.xml"
+  --summary="$ROOT/testsuite_summary.txt"
+)
+for test in ${BROKEN_TESTS:-}; do
+  HADRIAN_ARGS+=(--broken-test "$test")
+done
+
+RUNTEST_OPTS="--unexpected-output-dir=$ROOT/unexpected-test-output"
+if [ -n "${EXTRA_RUNTEST_OPTS:-}" ]; then
+  RUNTEST_OPTS="$RUNTEST_OPTS ${EXTRA_RUNTEST_OPTS}"
+fi
+HADRIAN_ARGS+=("runtest.opts+=$RUNTEST_OPTS")
+
 rm -rf "$ROOT/unexpected-test-output" "$ROOT/unexpected-test-output.tar.gz"
 rm -f "$ROOT/junit.xml" "$ROOT/testsuite_summary.txt" "$ROOT/testsuite.log"
 
 echo "Running testsuite with ${THREADS} threads (timeout ${TEST_TIMEOUT}s)..."
 set +e
-make -C "$GHC_DIR/testsuite" test \
-  TEST_HC="$GHC_BIN" \
-  THREADS="$THREADS" \
-  TIMEOUT="$TEST_TIMEOUT" \
-  JUNIT_FILE="$ROOT/junit.xml" \
-  SUMMARY_FILE="$ROOT/testsuite_summary.txt" \
-  EXTRA_RUNTEST_OPTS="$RUNTEST_OPTS" 2>&1 | tee "$ROOT/testsuite.log"
+(
+  cd "$GHC_DIR"
+  GHC="$GHC_BIN" ./hadrian/build "${HADRIAN_ARGS[@]}"
+) 2>&1 | tee "$ROOT/testsuite.log"
 TEST_STATUS=${PIPESTATUS[0]}
 set -e
 
