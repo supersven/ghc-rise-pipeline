@@ -76,9 +76,29 @@ jobs:
           rm -rf "$tmp"
           cabal --numeric-version
 
+      - name: Compute bindist cache key
+        id: bindist-cache-key
+        run: |
+          hash=$(python3 -c 'import hashlib, yaml; print(hashlib.sha256(yaml.safe_load(open("riscv-test.yml"))["bindist"]["url"].encode()).hexdigest()[:16])')
+          echo "hash=$hash" >> "$GITHUB_OUTPUT"
+
+      - name: Restore bindist cache
+        id: bindist-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .riscv-testsuite/bindist
+          key: bindist-riscv-${{ steps.bindist-cache-key.outputs.hash }}
+
       - name: Run testsuite
         id: tests
         run: ./scripts/run-bindist-testsuite.sh riscv-test.yml
+
+      - name: Save bindist cache
+        if: always() && steps.bindist-cache.outputs.cache-hit != 'true' && hashFiles('.riscv-testsuite/bindist') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .riscv-testsuite/bindist
+          key: bindist-riscv-${{ steps.bindist-cache-key.outputs.hash }}
 
       - name: Upload results
         if: always()

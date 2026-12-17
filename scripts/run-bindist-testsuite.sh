@@ -144,14 +144,21 @@ git -C "$GHC_DIR" config user.email "ghc-riscv-ci@users.noreply.github.com"
 git -C "$GHC_DIR" config user.name "GHC RISC-V CI"
 git -C "$GHC_DIR" config gc.auto 0
 
-echo "Downloading bindist..."
-curl --fail --location --retry 5 --retry-delay 5 --retry-all-errors \
-  --proto '=https' --tlsv1.2 \
-  --output "$BINDIST_ARCHIVE" "$BINDIST_TARBALL_URL"
+if [ -s "$BINDIST_ARCHIVE" ] && tar -tf "$BINDIST_ARCHIVE" >/dev/null 2>&1; then
+  echo "Using cached bindist at $BINDIST_ARCHIVE"
+else
+  echo "Downloading bindist..."
+  rm -f "$BINDIST_ARCHIVE" "$BINDIST_ARCHIVE.tmp"
+  curl --fail --location --retry 5 --retry-delay 5 --retry-all-errors \
+    --proto '=https' --tlsv1.2 \
+    --output "$BINDIST_ARCHIVE.tmp" "$BINDIST_TARBALL_URL"
 
-if [ ! -s "$BINDIST_ARCHIVE" ]; then
-  echo "error: downloaded bindist is empty" >&2
-  exit 1
+  if [ ! -s "$BINDIST_ARCHIVE.tmp" ]; then
+    echo "error: downloaded bindist is empty" >&2
+    exit 1
+  fi
+
+  mv "$BINDIST_ARCHIVE.tmp" "$BINDIST_ARCHIVE"
 fi
 
 echo "Extracting bindist..."
@@ -194,6 +201,12 @@ echo "Configuring GHC..."
   "$PYTHON" boot
   GHC="$GHC_BIN" ./configure --disable-numa --enable-bootstrap-with-devel-snapshot
 )
+
+echo "Writing Hadrian cabal.project.local..."
+cat > "$GHC_DIR/hadrian/cabal.project.local" <<EOF
+index-state: 2026-12-17T06:53:57Z
+allow-newer: *:*
+EOF
 
 cabal update
 
