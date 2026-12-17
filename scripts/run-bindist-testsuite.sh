@@ -205,7 +205,8 @@ echo "Configuring GHC..."
 echo "Writing Hadrian cabal.project.local..."
 cat > "$GHC_DIR/hadrian/cabal.project.local" <<EOF
 index-state: 2026-12-17T06:53:57Z
-allow-newer: *:*
+allow-newer: *:base, hashable:containers, hashable:ghc-bignum, unordered-containers:template-haskell
+constraints: hashable == 1.5.0.0
 EOF
 
 cabal update
