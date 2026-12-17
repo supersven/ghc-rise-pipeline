@@ -202,15 +202,6 @@ echo "Configuring GHC..."
   GHC="$GHC_BIN" ./configure --disable-numa --enable-bootstrap-with-devel-snapshot
 )
 
-echo "Writing Hadrian cabal.project.local..."
-cat > "$GHC_DIR/hadrian/cabal.project.local" <<EOF
-index-state: 2026-12-17T06:53:57Z
-allow-newer: *:base, hashable:containers, hashable:ghc-bignum, unordered-containers:template-haskell
-constraints: hashable == 1.5.0.0
-EOF
-
-cabal update
-
 if [ -n "${TEST_THREADS:-}" ]; then
   THREADS=$TEST_THREADS
 else
@@ -220,33 +211,31 @@ else
   fi
 fi
 
-HADRIAN_ARGS=(
-  -j"$THREADS"
-  test
-  --test-compiler="$GHC_BIN"
-  --config="config.timeout=$TEST_TIMEOUT"
-  --summary-junit="$ROOT/junit.xml"
-  --summary="$ROOT/testsuite_summary.txt"
-)
+BROKEN_ARGS=()
 for test in ${BROKEN_TESTS:-}; do
-  HADRIAN_ARGS+=(--broken-test "$test")
+  BROKEN_ARGS+=("--broken-test=$test")
 done
 
 RUNTEST_OPTS="--unexpected-output-dir=$ROOT/unexpected-test-output"
+if [ ${#BROKEN_ARGS[@]} -gt 0 ]; then
+  RUNTEST_OPTS="$RUNTEST_OPTS ${BROKEN_ARGS[*]}"
+fi
 if [ -n "${EXTRA_RUNTEST_OPTS:-}" ]; then
   RUNTEST_OPTS="$RUNTEST_OPTS ${EXTRA_RUNTEST_OPTS}"
 fi
-HADRIAN_ARGS+=("runtest.opts+=$RUNTEST_OPTS")
 
 rm -rf "$ROOT/unexpected-test-output" "$ROOT/unexpected-test-output.tar.gz"
 rm -f "$ROOT/junit.xml" "$ROOT/testsuite_summary.txt" "$ROOT/testsuite.log"
 
 echo "Running testsuite with ${THREADS} threads (timeout ${TEST_TIMEOUT}s)..."
 set +e
-(
-  cd "$GHC_DIR"
-  GHC="$GHC_BIN" ./hadrian/build "${HADRIAN_ARGS[@]}"
-) 2>&1 | tee "$ROOT/testsuite.log"
+make -C "$GHC_DIR/testsuite" test \
+  TEST_HC="$GHC_BIN" \
+  THREADS="$THREADS" \
+  TIMEOUT="$TEST_TIMEOUT" \
+  JUNIT_FILE="$ROOT/junit.xml" \
+  SUMMARY_FILE="$ROOT/testsuite_summary.txt" \
+  EXTRA_RUNTEST_OPTS="$RUNTEST_OPTS" 2>&1 | tee "$ROOT/testsuite.log"
 TEST_STATUS=${PIPESTATUS[0]}
 set -e
 
