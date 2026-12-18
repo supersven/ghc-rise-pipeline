@@ -58,6 +58,27 @@ jobs:
             zlib1g \
             zlib1g-dev
 
+      - name: Ensure cabal-install
+        run: |
+          if command -v cabal >/dev/null 2>&1 && \
+             dpkg --compare-versions "$(cabal --numeric-version)" ge 3.12; then
+            cabal --numeric-version
+            exit 0
+          fi
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          curl --fail --location --retry 5 --retry-delay 5 --retry-all-errors \
+            --proto '=https' --tlsv1.2 \
+            --output "$tmp/cabal-install.deb" \
+            "https://ports.ubuntu.com/ubuntu-ports/pool/universe/h/haskell-cabal-install/cabal-install_3.12.1.0-1_riscv64.deb"
+          echo "598c46c6fdbe610e755cbe1c1d5e77b330aa45d373a278881a99113c4a450f5c  $tmp/cabal-install.deb" | sha256sum -c -
+          dpkg-deb -x "$tmp/cabal-install.deb" "$tmp/extract"
+          sudo install -m 0755 "$tmp/extract/usr/bin/cabal" /usr/local/bin/cabal
+          echo "/usr/local/bin" >> "$GITHUB_PATH"
+          hash -r
+          dpkg --compare-versions "$(/usr/local/bin/cabal --numeric-version)" ge 3.12
+          /usr/local/bin/cabal --numeric-version
+
       - name: Compute bindist cache key
         id: bindist-cache-key
         run: |

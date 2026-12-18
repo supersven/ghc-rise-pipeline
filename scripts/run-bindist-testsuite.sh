@@ -195,6 +195,71 @@ case "$TARGET_PLATFORM" in
     ;;
 esac
 
+GHC_PKG_BIN="$INSTALL_DIR/bin/ghc-pkg"
+HELPER_BIN="$GHC_DIR/inplace/bin"
+CABAL_TOOLS_DIR="$WORK_DIR/cabal-tools"
+HELPER_TOOLS=(
+  check-ppr
+  check-exact
+  count-deps
+  dump-decls
+  changelog-d
+)
+
+echo "Building testsuite helper tools..."
+if ! command -v cabal >/dev/null 2>&1; then
+  echo "error: cabal-install is required to build testsuite helper tools" >&2
+  exit 1
+fi
+if ! dpkg --compare-versions "$(cabal --numeric-version)" ge 3.12; then
+  echo "error: cabal-install >= 3.12 is required" >&2
+  exit 1
+fi
+
+rm -rf "$CABAL_TOOLS_DIR"
+mkdir -p "$CABAL_TOOLS_DIR" "$HELPER_BIN"
+
+cat > "$CABAL_TOOLS_DIR/cabal.project" <<EOF
+packages:
+  $GHC_DIR/utils/check-ppr
+  $GHC_DIR/utils/check-exact
+  $GHC_DIR/utils/count-deps
+  $GHC_DIR/utils/dump-decls
+  $GHC_DIR/utils/changelog-d
+with-compiler: $GHC_BIN
+with-hc-pkg: $GHC_PKG_BIN
+package-dbs: clear, global
+active-repositories: :none
+EOF
+
+TOOL_TARGETS=()
+for tool in "${HELPER_TOOLS[@]}"; do
+  TOOL_TARGETS+=("$tool:exe:$tool")
+done
+
+if ! cabal build \
+  --project-file="$CABAL_TOOLS_DIR/cabal.project" \
+  --builddir="$CABAL_TOOLS_DIR/dist" \
+  --offline \
+  "${TOOL_TARGETS[@]}"; then
+  echo "error: failed to build testsuite helper tools" >&2
+  exit 1
+fi
+
+for tool in "${HELPER_TOOLS[@]}"; do
+  tool_bin=$(cabal list-bin \
+    --project-file="$CABAL_TOOLS_DIR/cabal.project" \
+    --builddir="$CABAL_TOOLS_DIR/dist" \
+    "$tool:exe:$tool")
+  install -m 0755 "$tool_bin" "$HELPER_BIN/$tool"
+done
+
+export CHECK_PPR="$HELPER_BIN/check-ppr"
+export CHECK_EXACT="$HELPER_BIN/check-exact"
+export COUNT_DEPS="$HELPER_BIN/count-deps"
+export DUMP_DECLS="$HELPER_BIN/dump-decls"
+export CHANGELOG_D="$HELPER_BIN/changelog-d"
+
 echo "Configuring GHC..."
 (
   cd "$GHC_DIR"
